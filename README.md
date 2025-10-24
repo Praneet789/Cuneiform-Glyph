@@ -1,55 +1,80 @@
 # Cuneiform Glyph Diffusion
 
+> Diffusion-powered synthesis of ancient Mesopotamian glyphs, trained end-to-end in a single notebook.
+
 ![Generated glyph grid](image.png)
 
-## Overview
-This project trains a denoising diffusion probabilistic model (DDPM) to synthesize grayscale renderings of Sumerian cuneiform glyphs. The notebook in this repository walks end-to-end through:
-- unpacking the curated dataset of 50k glyph tiles
-- constructing an unconditional U-Net diffusion model with Hugging Face Diffusers
-- orchestrating distributed-friendly training loops via Accelerate
-- exporting checkpoints per-epoch and sampling with custom inference schedulers
+## Contents
+- [Highlights](#highlights)
+- [Quickstart](#quickstart)
+- [Dataset](#dataset)
+- [Training Pipeline](#training-pipeline)
+- [Sampling Gallery](#sampling-gallery)
+- [Project Layout](#project-layout)
+- [Roadmap](#roadmap)
+- [License](#license)
 
-For additional design notes, diagrams, and dataset preparation details, consult `Cuneiform End to End Documentation.pdf`.
+## Highlights
+- Curated set of 50k grayscale cuneiform tiles prepared for 128x128 diffusion training
+- Hugging Face Diffusers plus Accelerate stack with mixed-precision and checkpointing baked in
+- Supports fast sampling via DPMSolver schedulers without retraining
+- Companion PDF (`Cuneiform End to End Documentation.pdf`) with architecture notes, data prep, and visuals
 
-## Environment
-- Python 3.10+
-- CUDA-capable GPU with at least 8 GB VRAM recommended
-- Core libraries: `diffusers`, `accelerate`, `torch`, `torchvision`, `datasets`, `tqdm`, `safetensors`
-
+## Quickstart
 ```bash
+git clone https://github.com/Praneet789/Cuneiform-Glyph.git
+cd Cuneiform-Glyph
+python -m venv .venv
+.\.venv\Scripts\activate
 pip install diffusers accelerate transformers torch torchvision datasets tqdm safetensors
 ```
 
+Open `cuneiform_notebook.ipynb` and run the notebook cells in order. The first section extracts `cuneiform_dataset_50k.zip` into `data/` and verifies that image tiles are available.
+
+### Runtime Checklist
+- Python 3.10+
+- CUDA-capable GPU with 8 GB VRAM (or adjust batch size for smaller cards)
+- Ensure `accelerate` is configured (`accelerate config` if running outside notebooks)
+
 ## Dataset
-The notebook expects a ZIP archive named `cuneiform_dataset_50k.zip`. When executed, it extracts into a `data/` directory and loads grayscale glyph tiles, resizing each to 128x128 and normalizing to [-1, 1]. Update the paths inside the notebook if your archive lives elsewhere.
+- Input: ZIP archive `cuneiform_dataset_50k.zip`
+- Output: `data/` directory containing glyph PNGs
+- Preprocessing: resize to 128x128, normalize to [-1, 1], convert to single-channel tensors
 
-## Training
-Training is managed by `train_loop` inside `cuneiform_notebook.ipynb`:
-1. Instantiate `LocalDataset` to stream images from `data/`.
-2. Configure the U-Net backbone (`UNet2DModel`) and DDPM scheduler.
-3. Launch `accelerate.notebook_launcher` to support multi-GPU/precision strategies.
-4. Persist checkpoints under `checkpoints/epoch_{N}` each epoch.
+Update the dataset path in the notebook if your archive is stored elsewhere. The `LocalDataset` class handles recursive discovery with case-insensitive extension matching.
 
-Adjust the `TrainingConfig` dataclass in the notebook to experiment with batch size, epochs, learning rate, or scheduler warmup steps.
+## Training Pipeline
 
-## Sampling & Evaluation
-Post-training, the notebook demonstrates several inference flows:
-- Restoring checkpoints with either `.bin` or `.safetensors` weights
-- Swapping in a `DPMSolverMultistepScheduler` for faster sampling
-- Generating stepwise grids that compare different numbers of denoising steps, saved as `diffusion_steps_visualization_epoch10.png`
+```
+Dataset -> LocalDataset -> DataLoader -> UNet2DModel -> DDPM Noise -> Accelerator Loop -> Checkpoints
+```
 
-Modify the provided `make_labeled_grid` helper to create custom comparison panels for reports.
+Key steps (see notebook cells 3-12):
+1. Configure hyperparameters via `TrainingConfig`
+2. Instantiate the U-Net backbone and `DDPMScheduler`
+3. Launch `train_loop` through `accelerate.notebook_launcher`
+4. Persist model and scheduler state in `checkpoints/epoch_{N}` each epoch
 
-## Repository Layout
-- `cuneiform_notebook.ipynb` — primary experimentation notebook
-- `image.png` — teaser grid of generated glyphs (see thumbnail above)
-- `Cuneiform End to End Documentation.pdf` — extended technical documentation
-- `.vscode/` — editor configuration
+Experiment with scheduler warmup, batch size, and precision modes to balance quality and throughput.
+
+## Sampling Gallery
+- Restore checkpoints via `DDPMPipeline.from_pretrained`
+- Switch to `DPMSolverMultistepScheduler` for efficient inference
+- Generate comparison grids with `make_labeled_grid`
+- Example artifact: `diffusion_steps_visualization_epoch10.png` (step-wise denoising progression)
+
+These routines double as evaluation checkpoints; reuse them to create visual baselines between training runs.
+
+## Project Layout
+- `cuneiform_notebook.ipynb` - end-to-end workflow for data prep, training, and sampling
+- `image.png` - teaser grid of generated glyphs featured above
+- `Cuneiform End to End Documentation.pdf` - extended methodology and architecture notes
+- `.vscode/` - workspace conveniences (Jupyter defaults, formatting)
 
 ## Roadmap
-- Integrate classifier-free guidance for conditional glyph synthesis
-- Automate dataset ingestion via Hugging Face `Dataset` objects
-- Package training scripts outside the notebook for CLI execution
+- [ ] Integrate classifier-free guidance for conditional glyph synthesis
+- [ ] Wrap dataset ingestion with Hugging Face `Dataset` objects for streaming
+- [ ] Export notebook logic into modular training/inference scripts
 
 ## License
 See the upstream GitHub repository for licensing information. Update this section once a license is finalized.
